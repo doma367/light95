@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <title>LIGHT95</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- Boot screen -->
+  <div id="boot-screen" title="click to skip">
+    <div class="boot-box">
+      <div class="boot-logo">LIGHT<span>95</span></div>
+      <div class="boot-sub">personal operating system // v1.995</div>
+      <div class="boot-log" id="boot-log"></div>
+      <div class="boot-bar"><div class="boot-fill"></div></div>
+      <div class="boot-status" id="boot-status">initializing kernel...</div>
+    </div>
+  </div>
+
+  <!-- Login screen -->
+  <div id="login-screen">
+    <div class="login-box">
+      <div class="title-bar login-title">
+        <span>🔑 Welcome to LIGHT95</span>
+      </div>
+      <form class="login-body" id="login-form" autocomplete="off" novalidate>
+        <p class="login-intro">type a user name and password to log on to LIGHT95.</p>
+
+        <label class="login-row">
+          <span>user name:</span>
+          <input type="text" id="login-user" spellcheck="false" autocapitalize="none" autocorrect="off" />
+        </label>
+
+        <label class="login-row">
+          <span>password:</span>
+          <input type="password" id="login-pass" />
+        </label>
+
+        <label class="login-show">
+          <input type="checkbox" id="login-show-pass" />
+          <span>show password</span>
+        </label>
+
+        <p class="login-error" id="login-error" role="alert"></p>
+
+        <div class="login-actions">
+          <button type="submit" class="retro-btn" id="login-submit">OK</button>
+          <button type="button" class="retro-btn" id="login-clear">Clear</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Pixel snow canvas -->
+  <canvas id="snow-canvas"></canvas>
+
+  <!-- Datamosh pixel-buffer canvas -->
+  <canvas id="mosh-canvas"></canvas>
+
+  <!-- Desktop -->
+  <main id="desktop" aria-label="LIGHT95 desktop">
+    <div id="icons-grid">
+      <button class="desktop-icon" data-open="win-player">
+        <span class="ico">💿</span>
+        <span class="ico-label">moved_away.mp3</span>
+      </button>
+
+      <button class="desktop-icon" data-open="win-meter">
+        <span class="ico">🎛️</span>
+        <span class="ico-label">meter.exe</span>
+      </button>
+
+      <button class="desktop-icon" data-open="win-gallery">
+        <span class="ico">🖼️</span>
+        <span class="ico-label">My Pictures</span>
+      </button>
+
+      <button class="desktop-icon" data-open="win-readme">
+        <span class="ico">📄</span>
+        <span class="ico-label">readme.txt</span>
+      </button>
+
+      <button class="desktop-icon" data-open="win-lyrics">
+        <span class="ico">📄</span>
+        <span class="ico-label">lyrics.txt</span>
+      </button>
+
+      <button class="desktop-icon" id="icon-surprise">
+        <span class="ico">⚠️</span>
+        <span class="ico-label">surprise.exe</span>
+      </button>
+
+      <button class="desktop-icon" id="icon-cat">
+        <span class="ico">🐈</span>
+        <span class="ico-label">cat.exe</span>
+      </button>
+
+      <button class="desktop-icon" id="icon-snow">
+        <span class="ico">❄️</span>
+        <span class="ico-label">snow.exe</span>
+      </button>
+    </div>
+
+    <!-- Player Window -->
+    <section class="window" id="win-player" data-title="moved_away.mp3" style="top: 40px; left: 150px; width: 320px;">
+      <div class="title-bar">
+        <span class="title-text">💿 LIGHT95 Media Player</span>
+        <div class="title-controls">
+          <button class="win-btn win-close" data-close="win-player" aria-label="Close">×</button>
+        </div>
+      </div>
+      <div class="win-body player-body">
+        <div class="player-screen" id="player-screen">
+          <div class="player-header-row">
+            <div class="player-track">NOW PLAYING: <strong>moved away</strong></div>
+            <span class="peak-led" id="peak-led" aria-hidden="true"></span>
+          </div>
+          <div class="player-sub" id="player-state">paused — press play</div>
+          <canvas id="viz-canvas" width="276" height="54"></canvas>
+          <div class="player-time">
+            <span id="time-current">0:00</span>
+            <span id="time-total">0:00</span>
+          </div>
+        </div>
+
+        <input type="range" id="seek-bar" min="0" max="100" step="0.1" value="0" aria-label="Seek" />
+
+        <div class="player-controls">
+          <button class="retro-btn" id="btn-play">▶ PLAY</button>
+          <button class="retro-btn" id="btn-restart">⏮</button>
+          <label class="vol-wrap">
+            VOL <input type="range" id="vol-bar" min="0" max="1" step="0.05" value="0.9" aria-label="Volume" />
+          </label>
+        </div>
+
+        <audio id="audio" src="assets/moved_away.mp3" preload="metadata"></audio>
+      </div>
+    </section>
+
+    <!-- Audio Monitor Window (stripped-down MiniMeters) -->
+    <section class="window" id="win-meter" data-title="meter.exe" style="top: 44px; left: 492px; width: 492px;">
+      <div class="title-bar">
+        <span class="title-text">🎛️ Audio Monitor</span>
+        <div class="title-controls">
+          <button class="win-btn win-close" data-close="win-meter" aria-label="Close">×</button>
+        </div>
+      </div>
+      <div class="win-body meter-body" id="meter-body">
+        <div class="meter-status">
+          <span id="meter-source">idle — play moved_away.mp3</span>
+          <span id="meter-levels">PK -inf dB · RMS -inf dB</span>
+        </div>
+
+        <div class="meter-panel">
+          <span class="meter-tag">WAVEFORM</span>
+          <canvas id="wf-canvas" width="464" height="56"></canvas>
+        </div>
+
+        <div class="meter-split">
+          <div class="meter-panel">
+            <span class="meter-tag">SPECTRUM</span>
+            <canvas id="spec-canvas" width="228" height="112"></canvas>
+          </div>
+          <div class="meter-panel">
+            <span class="meter-tag">OSCILLOSCOPE</span>
+            <canvas id="osc-canvas" width="228" height="112"></canvas>
+          </div>
+        </div>
+
+        <div class="meter-panel">
+          <span class="meter-tag">SPECTROGRAM</span>
+          <div class="sg-scales" aria-hidden="true">
+            <span>10k</span>
+            <span>1k</span>
+            <span>100</span>
+          </div>
+          <canvas id="sg-canvas" width="464" height="112"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- Gallery Window -->
+    <section class="window" id="win-gallery" data-title="My Pictures" style="top: 70px; left: 220px; width: 540px;">
+      <div class="title-bar">
+        <span class="title-text">🖼️ C:\LIGHT95\My Pictures</span>
+        <div class="title-controls">
+          <button class="win-btn win-close" data-close="win-gallery" aria-label="Close">×</button>
+        </div>
+      </div>
+      <div class="win-menu">
+        <span id="photo-count">0 items</span>
+        <button class="retro-btn small" id="toggle-dither">pixel mode: ON</button>
+      </div>
+      <div class="win-body gallery-body">
+        <div class="photo-grid" id="photo-grid"></div>
+      </div>
+    </section>
+
+    <!-- Photo Viewer Window -->
+    <section class="window" id="win-viewer" data-title="Image Viewer" style="top: 50px; left: 260px; width: 480px;">
+      <div class="title-bar">
+        <span class="title-text" id="viewer-title">photo.jpg</span>
+        <div class="title-controls">
+          <button class="win-btn win-close" data-close="win-viewer" aria-label="Close">×</button>
+        </div>
+      </div>
+      <div class="win-body viewer-body">
+        <img id="viewer-img" src="" alt="" />
+        <canvas id="viewer-canvas" data-ready="0" hidden></canvas>
+        <p id="viewer-caption"></p>
+        <div class="viewer-nav">
+          <button class="retro-btn" id="btn-prev">← prev</button>
+          <span id="viewer-index">1 / 1</span>
+          <button class="retro-btn" id="btn-next">next →</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Readme / Christmas Letter Window -->
+    <section class="window" id="win-readme" data-title="readme.txt" style="top: 60px; left: 280px; width: 380px; height: 420px;">
+      <div class="title-bar">
+        <span class="title-text">📄 readme.txt - Notepad</span>
+        <div class="title-controls">
+          <button class="win-btn win-close" data-close="win-readme" aria-label="Close">×</button>
+        </div>
+      </div>
+      <div class="win-body notepad-body" contenteditable="true" spellcheck="false" role="textbox" aria-multiline="true" aria-label="readme.txt">
+        <p>hi.</p>
+        <p>there are 43 pictures in here. some of them are from places we have already left, others from moments that probably seemed ordinary while they were happening. i wonder how many things we remember differently simply because we know what came after them.</p>
+        <p>i put them here because i like that they happened. because somewhere between one picture and the next, a collection of ordinary days became something i wanted to keep.</p>
+        <p>there's a song, too. it's about distance, although i'm not entirely sure distance is the right word for it anymore. i think some things get closer without either of us having to move.</p>
+        <p>take your time looking around. nothing here is particularly important on its own. i think that's what i like about it.</p>
+        <p>i will try to update this little digital scrapbook as time goes on.</p>
+        <p>merry christmas. i'm glad these days happened with you.</p>
+        <p class="sig">love,<br>doma</p>
+      </div>
+    </section>
+
+    <!-- Lyrics Window -->
+    <section class="window" id="win-lyrics" data-title="lyrics.txt" style="top: 80px; left: 320px; width: 380px; height: 420px;">
+      <div class="title-bar">
+        <span class="title-text">📄 lyrics.txt - Notepad</span>
+        <div class="title-controls">
+          <button class="win-btn win-close" data-close="win-lyrics" aria-label="Close">×</button>
+        </div>
+      </div>
+      <div class="win-body notepad-body lyrics-body">
+        <pre contenteditable="true" spellcheck="false" role="textbox" aria-multiline="true" aria-label="lyrics.txt">is it me that’s getting closer
+or the far that moved away
+
+i like it when you stay
+and i like it when you don’t
+i like it when you say that
+you’ll go and then you won’t
+
+i like the way the evening
+hesitates to turn to night
+how everything gets quieter
+but somehow it still feels more loud
+and i like the little silences
+that neither of us fill
+and the things we never planned to do
+but somehow always will
+
+and if the road runs somewhere
+we haven’t been before
+i’ll leave some space beside me
+we’ll see where it might go
+cause i like the way you tell me
+about things i still don’t know
+all the little observations
+you’ll make along that road
+
+the more i get to know you
+the less i have to say
+is it me that’s getting closer
+or the far that moved away
+
+i like the way you wander
+through words i cannot see
+the little worlds you carry
+that just don’t belong to me
+and i don't need to follow
+every road you take alone
+it's enough to know there's somewhere
+you can always call your own
+
+i never knew that distance
+could disappear this way
+is it me that’s getting closer
+or the far that moved away</pre>
+      </div>
+    </section>
+
+    <!-- Popup container for surprise.exe -->
+    <div id="popup-layer"></div>
+  </main>
+
+  <!-- Start Menu -->
+  <div id="start-menu" hidden>
+    <div class="start-sidebar"><span>LIGHT95</span></div>
+    <div class="start-items">
+      <button data-open="win-player">💿 moved_away.mp3</button>
+      <button data-open="win-meter">🎛️ meter.exe</button>
+      <button data-open="win-gallery">🖼️ My Pictures</button>
+      <button data-open="win-readme">📄 readme.txt</button>
+      <button data-open="win-lyrics">📄 lyrics.txt</button>
+      <button id="menu-surprise">⚠️ surprise.exe</button>
+      <button id="menu-cat">🐈 cat.exe</button>
+      <button id="menu-snow">❄️ toggle snow</button>
+      <hr />
+      <button id="menu-shutdown">⏻ Shut Down...</button>
+    </div>
+  </div>
+
+  <!-- Taskbar -->
+  <footer id="taskbar">
+    <button id="start-btn" class="retro-btn">✦ Start</button>
+    <div id="task-tabs"></div>
+    <div id="clock">00:00</div>
+  </footer>
+
+  <!-- Fake BSOD for surprise.exe -->
+  <div id="bsod-screen" hidden>
+    <div class="bsod-box">
+      <div class="bsod-badge">LIGHT95</div>
+      <p id="bsod-line-1">A fatal exception 0E has occurred at 0028:C0011E36 in VXD VMM(01) + 00010E36. The current application will be terminated.</p>
+      <p>*  Press any key to terminate the current application.<br />
+         *  Wait a second to restart system files.<br />
+         *  You will lose any unsaved information in all applications.</p>
+      <p class="bsod-foot" id="bsod-foot">Press any key to continue _</p>
+    </div>
+  </div>
+
+  <!-- Fake Shutdown Screen -->
+  <div id="shutdown-screen" hidden>
+    <div class="shutdown-box">
+      <p>It is now safe to close this tab.</p>
+      <p class="shutdown-sub">merry christmas. i love you.</p>
+      <button class="retro-btn" id="btn-reboot">↻ restart LIGHT95</button>
+    </div>
+  </div>
+
+  <!-- Optional: uncomment ONLY if you want double-click offline FFT on file:// without a local server -->
+  <!-- <script src="assets/moved_away_data.js"></script> -->
+  <script src="script.js"></script>
+</body>
+</html>
