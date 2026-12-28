@@ -1155,3 +1155,9 @@ body.corrupt-hue #mosh-canvas {
 .cat-x:hover { background: #ff7ab8; color: #fff; }
 #task-tabs { min-width: 0; scrollbar-width: none; }
 #task-tabs::-webkit-scrollbar { display: none; }
+
+/* close button stays above the resize handles, with a bigger touch target */
+.title-controls { position: relative; z-index: 6; }
+@media (pointer: coarse) {
+  .win-close { min-width: 36px; min-height: 30px; touch-action: manipulation; }
+}
