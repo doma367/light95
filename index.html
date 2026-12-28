@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
   <title>LIGHT95</title>
-  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="style.css?v=2" />
 </head>
 <body>
   <!-- Boot screen -->
@@ -127,8 +127,8 @@
         <input type="range" id="seek-bar" min="0" max="100" step="0.1" value="0" aria-label="Seek" />
 
         <div class="player-controls">
-          <button class="retro-btn" id="btn-play">▶ PLAY</button>
-          <button class="retro-btn" id="btn-restart">⏮</button>
+          <button class="retro-btn" id="btn-play">▶&#xFE0E; PLAY</button>
+          <button class="retro-btn" id="btn-restart" aria-label="Restart"><svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true"><path d="M1 1h2v10H1zM11 1v10L4 6z"/></svg></button>
           <label class="vol-wrap">
             VOL <input type="range" id="vol-bar" min="0" max="1" step="0.05" value="0.9" aria-label="Volume" />
           </label>
@@ -343,7 +343,7 @@ or the far that moved away</pre>
   </div>
 
   <!-- Optional: uncomment ONLY if you want double-click offline FFT on file:// without a local server -->
-  <!-- <script src="assets/moved_away_data.js"></script> -->
-  <script src="script.js"></script>
+  <script src="assets/moved_away_data.js"></script>
+  <script src="script.js?v=2"></script>
 </body>
 </html>
