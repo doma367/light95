@@ -60,9 +60,6 @@ let virusFilter = null;
 let virusComp = null;
 let virusOut = null;
 let activeVirusNodes = [];
-let freezeLoopA = null;
-let freezeLoopB = null;
-let climaxDrone = null;
 
 function makeWavefolderCurve(folds = 3.6) {
   const n = 2048;
@@ -109,6 +106,9 @@ function getSfxCtx() {
     virusFilter.connect(virusComp);
     virusComp.connect(virusOut);
     virusOut.connect(sfxCtx.destination);
+
+    cleanBus = sfxCtx.createGain();
+    cleanBus.connect(sfxCtx.destination);
   }
   if (sfxCtx && sfxCtx.state === "suspended") {
     sfxCtx.resume().catch(() => {});
@@ -124,20 +124,8 @@ function trackNode(node) {
   };
 }
 
-function stopFreezeLoops() {
-  [freezeLoopA, freezeLoopB, climaxDrone].forEach(obj => {
-    if (!obj) return;
-    try { obj.src.stop(); } catch (e) {}
-    try { obj.src.disconnect(); } catch (e) {}
-    try { obj.gain.disconnect(); } catch (e) {}
-  });
-  freezeLoopA = null;
-  freezeLoopB = null;
-  climaxDrone = null;
-}
-
 function stopAllVirusAudio() {
-  stopFreezeLoops();
+  cureAudio();
   activeVirusNodes.forEach(n => {
     try { n.stop(); } catch (e) {}
     try { n.disconnect(); } catch (e) {}
@@ -156,47 +144,147 @@ function playTone(freq, duration, type = "sine", vol = 0.08, delay = 0) {
   gain.gain.setValueAtTime(vol, now);
   gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
   osc.connect(gain);
-  gain.connect(ctx.destination);
+  gain.connect(cleanBus);
   osc.start(now);
   osc.stop(now + duration + 0.01);
 }
 
-function createFreezeBuffer(ctx) {
-  const sr = ctx.sampleRate;
-  const len = Math.floor(sr * 0.45);
-  const buf = ctx.createBuffer(1, len, sr);
-  const d = buf.getChannelData(0);
+// =========================================
+// Audio infection: live procedural noise + corruption of anything already playing.
+// Every segment is rolled fresh sample by sample, so no two runs sound alike.
+// =========================================
+let cleanBus = null, playerBus = null;
+let audioInfected = false;
+let sfxInfector = null, playerInfector = null, jitterTimer = null;
 
-  const chord = [
-    170 + Math.random() * 140,
-    255 + Math.random() * 190,
-    390 + Math.random() * 280,
-    780 + Math.random() * 520
-  ];
-  const bitLevels = 4 + Math.floor(Math.random() * 6);
-  const holdStep = 2 + Math.floor(Math.random() * 5);
-  let yPrev = 0;
-  let held = 0;
+function makeInfector(sr, generate) {
+  const ring = new Float32Array(sr);
+  let w = 0, left = 0, mode = 0, gmode = 0, gleft = 0;
+  let hold = 3, held = 0, count = 0, slice = 400, start = 0, pos = 0, rate = 1;
+  let ph = 0, ph2 = 0, freq = 200, ratio = 2, fb = 1, last = 0, reg = 0;
+  const rnd = (a, b) => a + Math.random() * (b - a);
 
-  for (let i = 0; i < len; i++) {
-    const t = i / sr;
-    let s = 0;
-    for (let k = 0; k < chord.length; k++) {
-      const f = chord[k] * (1 + 0.08 * Math.sin(t * (17 + k * 9)));
-      s += Math.sin(2 * Math.PI * f * t + yPrev * 1.45) * 0.28;
+  return (input, out, p) => {
+    for (let i = 0; i < out.length; i++) {
+      const dry = input ? input[i] : 0;
+      ring[w] = dry;
+
+      if (--left <= 0) { // new corruption for the incoming sound
+        left = Math.floor(sr * rnd(0.03, 0.45 - p * 0.3));
+        mode = Math.floor(Math.random() * 5);
+        slice = Math.floor(sr * rnd(0.008, 0.12 - p * 0.08));
+        start = (w - slice + sr) % sr;
+        pos = 0;
+        rate = mode === 2 ? rnd(0.4, 1.7) : 1;
+        hold = 2 + Math.floor(Math.random() * (3 + p * 30));
+        freq = rnd(60, 900 + p * 2500);
+      }
+
+      let s = dry;
+      if (mode === 1 || mode === 2) {        // stuck / detuned repeat
+        s = ring[(start + Math.floor(pos)) % sr];
+        pos = (pos + rate) % slice;
+      } else if (mode === 3) {               // ring modulation
+        ph2 += (2 * Math.PI * freq) / sr;
+        s = dry * Math.sin(ph2) * 1.6;
+      } else if (mode === 4 && Math.random() < 0.3 + p * 0.5) {
+        s = 0;                               // dropout
+      }
+
+      if (generate) {
+        if (--gleft <= 0) { // new noise gesture
+          gleft = Math.floor(sr * rnd(0.01, 0.5 - p * 0.35));
+          gmode = Math.random() < 0.55 - p * 0.5 ? 0 : 1 + Math.floor(Math.random() * 4);
+          freq = rnd(35, 300 + p * 3500);
+          ratio = rnd(1.01, 7.3);
+          fb = rnd(0.5, 2 + p * 4);
+          reg = 1 + Math.floor(Math.random() * 65535);
+        }
+        ph += (2 * Math.PI * freq) / sr;
+        let n = 0;
+        if (gmode === 1) n = Math.sin(ph + fb * last + Math.sin(ph * ratio));
+        else if (gmode === 2) n = Math.sin(ph) > 0 ? 0.6 : -0.6;
+        else if (gmode === 3) {
+          if (i % (1 + (reg & 15)) === 0) reg = (reg >> 1) ^ (-(reg & 1) & 0xb400);
+          n = (reg / 32768) - 1;
+        } else if (gmode === 4) n = last * 0.97 + (Math.random() - 0.5) * fb;
+        last = Math.max(-1, Math.min(1, n));
+        freq *= 1 + (ratio - 4) * 0.000004;
+        s += last * (0.08 + p * 0.42);
+      }
+
+      // crush everything, clean parts included
+      if (--count <= 0) {
+        const levels = Math.max(4, Math.round(40 - p * 34));
+        held = Math.round(Math.tanh(s * (1.4 + p * 3)) * levels) / levels;
+        count = hold;
+      }
+      out[i] = held;
+      w = (w + 1) % sr;
     }
-    if (i % Math.floor(sr * 0.018) < 12) s += (Math.random() * 2 - 1) * 0.9;
-    if (Math.random() < 0.025) s += (Math.random() * 2 - 1) * 1.25;
+  };
+}
 
-    s = Math.tanh(s * 2.4);
-    yPrev = yPrev * 0.35 + s * 0.65;
+function createInfectorNode(ctx, generate) {
+  const node = ctx.createScriptProcessor(1024, 1, 1);
+  const process = makeInfector(ctx.sampleRate, generate);
+  node.onaudioprocess = (e) => process(
+    e.inputBuffer.getChannelData(0), e.outputBuffer.getChannelData(0), currentRunProgress);
+  return node;
+}
 
-    if (i % holdStep === 0) {
-      held = Math.round(s * bitLevels) / bitLevels;
-    }
-    d[i] = Math.max(-1, Math.min(1, held));
+// reroute the song through (or back out of) the corruption
+function routePlayer() {
+  if (!playerBus) return;
+  playerBus.disconnect();
+  if (playerInfector) { playerInfector.disconnect(); playerInfector.onaudioprocess = null; playerInfector = null; }
+  if (audioInfected) {
+    playerInfector = createInfectorNode(playerAudioCtx, false);
+    playerBus.connect(playerInfector);
+    playerInfector.connect(analyser);
+  } else {
+    playerBus.connect(analyser);
   }
-  return buf;
+}
+
+function infectAudio() {
+  const ctx = getSfxCtx();
+  audioInfected = true;
+  if (ctx) {
+    sfxInfector = createInfectorNode(ctx, true);
+    cleanBus.disconnect();
+    cleanBus.connect(sfxInfector);
+    sfxInfector.connect(virusDrive);
+  }
+  routePlayer();
+  // double-clicked file:// pages can't process the song, so warp the element itself
+  if (!playerBus) {
+    audio.preservesPitch = false;
+    jitterTimer = setInterval(() => {
+      audio.playbackRate = 0.5 + Math.random() * (0.6 + currentRunProgress);
+      audio.volume = Math.random() * Number(volBar.value);
+    }, 90);
+  }
+}
+
+function cureAudio() {
+  if (!audioInfected) return;
+  audioInfected = false;
+  if (sfxInfector) {
+    sfxInfector.disconnect();
+    sfxInfector.onaudioprocess = null;
+    sfxInfector = null;
+    cleanBus.disconnect();
+    cleanBus.connect(sfxCtx.destination);
+  }
+  routePlayer();
+  if (jitterTimer) {
+    clearInterval(jitterTimer);
+    jitterTimer = null;
+    audio.playbackRate = 1;
+    audio.preservesPitch = true;
+    audio.volume = Number(volBar.value);
+  }
 }
 
 function createChaosScreechBuffer(ctx, dur, intensity, style) {
@@ -327,84 +415,6 @@ function setVirusMasterIntensity(p) {
   virusFilter.frequency.setTargetAtTime(1350 + Math.pow(clamped, 1.4) * 3800, now, 0.12);
   virusFilter.Q.setTargetAtTime(1.1 + clamped * 4.6, now, 0.12);
   virusOut.gain.setTargetAtTime(0.2 + Math.pow(clamped, 1.15) * 0.22, now, 0.1);
-}
-
-function startFreezeLoopNode(ctx, gainVal) {
-  const buf = createFreezeBuffer(ctx);
-  const src = ctx.createBufferSource();
-  src.buffer = buf;
-  src.loop = true;
-  src.loopStart = 0.02;
-  src.loopEnd = 0.095;
-  const gain = ctx.createGain();
-  gain.gain.value = gainVal;
-  src.connect(gain);
-  gain.connect(virusDrive || ctx.destination);
-  src.start();
-  return { src, gain, buf };
-}
-
-function setLoopWindowSafe(loopObj, startSec, sliceSec) {
-  const { src, buf } = loopObj;
-  const maxSlice = Math.max(0.0055, Math.min(0.14, sliceSec));
-  const safeStart = Math.max(0, Math.min(buf.duration - maxSlice - 0.005, startSec));
-  const safeEnd = safeStart + maxSlice;
-  try {
-    if (safeStart >= src.loopEnd) {
-      src.loopEnd = safeEnd;
-      src.loopStart = safeStart;
-    } else {
-      src.loopStart = safeStart;
-      src.loopEnd = safeEnd;
-    }
-  } catch (e) {}
-}
-
-function updateContinuousFreeze(p) {
-  const ctx = getSfxCtx();
-  if (!ctx) return;
-
-  if (p >= 0.14 && !freezeLoopA) {
-    freezeLoopA = startFreezeLoopNode(ctx, 0.08);
-  }
-  if (freezeLoopA) {
-    const prog = Math.max(0, (p - 0.14) / 0.86);
-    const slice = 0.078 * Math.pow(0.006 / 0.078, Math.pow(prog, 0.9)) + (Math.random() - 0.5) * 0.008 * (1 - prog * 0.5);
-    const jump = Math.random() < 0.28 ? Math.random() * 0.34 : freezeLoopA.src.loopStart;
-    setLoopWindowSafe(freezeLoopA, jump, slice);
-    freezeLoopA.src.playbackRate.setTargetAtTime(0.88 + prog * 0.82 + (Math.random() - 0.5) * 0.08, ctx.currentTime, 0.05);
-    freezeLoopA.gain.gain.setTargetAtTime(0.14 + Math.pow(prog, 1.1) * 0.42, ctx.currentTime, 0.08);
-  }
-
-  if (p >= 0.52 && !freezeLoopB) {
-    freezeLoopB = startFreezeLoopNode(ctx, 0.06);
-  }
-  if (freezeLoopB) {
-    const progB = Math.max(0, (p - 0.52) / 0.48);
-    const sliceB = 0.052 * Math.pow(0.0085 / 0.052, progB) + (Math.random() - 0.5) * 0.006;
-    const jumpB = Math.random() < 0.35 ? Math.random() * 0.34 : freezeLoopB.src.loopStart;
-    setLoopWindowSafe(freezeLoopB, jumpB, sliceB);
-    freezeLoopB.src.playbackRate.setTargetAtTime(1.12 + progB * 0.95, ctx.currentTime, 0.05);
-    freezeLoopB.gain.gain.setTargetAtTime(0.09 + progB * 0.3, ctx.currentTime, 0.08);
-  }
-
-  if (p >= 0.62 && !climaxDrone) {
-    const buf = createChaosScreechBuffer(ctx, 3.2, 0.95, "shriek");
-    const src = ctx.createBufferSource();
-    src.buffer = buf;
-    src.loop = true;
-    const gain = ctx.createGain();
-    gain.gain.value = 0.02;
-    src.connect(gain);
-    gain.connect(virusDrive || ctx.destination);
-    src.start();
-    climaxDrone = { src, gain, buf };
-  }
-  if (climaxDrone) {
-    const progC = Math.max(0, (p - 0.62) / 0.38);
-    climaxDrone.src.playbackRate.setTargetAtTime(0.65 + Math.pow(progC, 1.35) * 1.45, ctx.currentTime, 0.09);
-    climaxDrone.gain.gain.setTargetAtTime(0.04 + Math.pow(progC, 1.5) * 0.36, ctx.currentTime, 0.08);
-  }
 }
 
 const sfx = {
@@ -1155,11 +1165,13 @@ function initAudioReactive() {
     analyser.smoothingTimeConstant = 0.3;
     analyser.minDecibels = -84;
     analyser.maxDecibels = -10;
-    source.connect(analyser);
+    playerBus = playerAudioCtx.createGain();
+    source.connect(playerBus);
     analyser.connect(playerAudioCtx.destination);
     freqData = new Uint8Array(analyser.frequencyBinCount);
     waveData = new Uint8Array(analyser.fftSize);
     sourceConnected = true;
+    routePlayer();
   } catch (err) {
     sourceConnected = false;
   }
@@ -2738,6 +2750,7 @@ function runSurprise() {
   };
 
   setVirusMasterIntensity(0.05);
+  infectAudio();
   captureDesktopToCanvas(moshCtx);
   moshRaf = requestAnimationFrame(moshTick);
 
@@ -2767,7 +2780,6 @@ function runSurprise() {
     moshState.intensity = p;
 
     setVirusMasterIntensity(p);
-    updateContinuousFreeze(p);
 
     if (elapsed >= nextShiftAt && p < 0.96) {
       moshState.vx = (Math.random() < 0.5 ? -1 : 1) * (0.55 + Math.random() * 1.5);
@@ -2844,6 +2856,7 @@ function runSurprise() {
 
     if (elapsed >= climaxMs) {
       clearInterval(driverId);
+      audio.pause(); // the crash takes the music down with it
       stopAllVirusAudio();
       moshState.active = false;
       moshState.frozen = true;
