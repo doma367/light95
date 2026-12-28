@@ -1,3 +1,38 @@
+// ===== temporary phone debugger: only runs on light95.xyz/?debug =====
+(() => {
+  if (!location.search.includes("debug")) return;
+  const lines = [];
+  let box;
+  const log = (msg) => {
+    lines.push(msg);
+    if (lines.length > 14) lines.shift();
+    if (!box) {
+      box = document.createElement("pre");
+      box.style.cssText = "position:fixed;left:0;right:0;bottom:40px;z-index:99999;margin:0;padding:4px;max-height:45%;overflow:hidden;background:rgba(0,0,0,.85);color:#7f7;font:10px/1.3 monospace;white-space:pre-wrap;pointer-events:none";
+      (document.body || document.documentElement).appendChild(box);
+    }
+    box.textContent = lines.join("\n");
+  };
+  const name = (el) => !el || !el.tagName ? String(el) :
+    el.tagName.toLowerCase() + (el.id ? "#" + el.id : "") + (typeof el.className === "string" && el.className ? "." + el.className.split(" ").join(".") : "");
+
+  window.addEventListener("error", (e) => log(e.message ? `ERROR ${e.message} @${e.lineno}` : `LOAD FAIL ${name(e.target)}`), true);
+  window.addEventListener("unhandledrejection", (e) => log("REJECTED " + e.reason));
+  log(`screen ${innerWidth}x${innerHeight} ${navigator.userAgent}`);
+
+  ["pointerdown", "pointercancel", "touchend", "click"].forEach(type => {
+    window.addEventListener(type, (e) => {
+      log(`${type} ${name(e.target)}`);
+      if (type !== "click") return;
+      setTimeout(() => {
+        const open = [...document.querySelectorAll(".window.open")].map(w => w.id.slice(4)).join(",");
+        const a = document.getElementById("audio");
+        log(`  open:[${open}] paused:${a.paused} ready:${a.readyState} t:${a.currentTime.toFixed(1)} err:${a.error ? a.error.code : "-"}`);
+      }, 400);
+    }, true);
+  });
+})();
+
 // =========================================
 // 1. PHOTOS (43 photos)
 // Put your files in assets/photos/
