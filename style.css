@@ -991,7 +991,7 @@ body.corrupt-hue #mosh-canvas {
     width: calc(33.333% - 7px);
   }
 
-  .window {
+  .window:not(.moved) {
     top: 12px !important;
     left: 8px !important;
     width: calc(100vw - 16px) !important;
@@ -1065,7 +1065,7 @@ body.corrupt-hue #mosh-canvas {
 .meter-panel canvas { position: absolute; inset: 0; height: 100%; }
 
 /* ===== Content follows the window once it has a set height ===== */
-@media (min-width: 701px) {
+@media all {
   .window.sized .gallery-body,
   .window.sized .lyrics-body { max-height: none; }
 
@@ -1131,9 +1131,9 @@ body.corrupt-hue #mosh-canvas {
 }
 
 @media (max-width: 700px) {
-  .window { padding: 3px; height: auto !important; }
-  #win-readme, #win-lyrics { height: min(420px, calc(100% - 24px)) !important; }
-  .rz { display: none; }
+  .window:not(.moved) { height: auto !important; }
+  #win-readme:not(.moved), #win-lyrics:not(.moved) { height: min(420px, calc(100% - 24px)) !important; }
+  .window.sized .meter-split { grid-template-rows: repeat(2, minmax(0, 1fr)); }
   .notepad-body { font-size: 16px; }
 }
 
