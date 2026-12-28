@@ -673,6 +673,15 @@ let zIndexCounter = 10;
 const taskTabs = document.getElementById("task-tabs");
 const startMenu = document.getElementById("start-menu");
 
+// on phones, windows keep the stock full-width spot until first moved or resized
+function pinWindow(win) {
+  if (win.classList.contains("moved")) return;
+  const { offsetLeft: l, offsetTop: t, offsetWidth: w, offsetHeight: h } = win;
+  Object.assign(win.style, { left: l + "px", top: t + "px", width: w + "px" });
+  if (win.classList.contains("sized")) win.style.height = h + "px";
+  win.classList.add("moved");
+}
+
 function blurEditor(keepWin) {
   const el = document.activeElement;
   if (el && el.isContentEditable && el.closest(".window") !== keepWin) el.blur();
@@ -769,8 +778,9 @@ document.querySelectorAll(".window").forEach(win => {
   let dragId = null, offsetX = 0, offsetY = 0;
 
   bar.addEventListener("pointerdown", (e) => {
-    if (window.innerWidth <= 700 || e.button !== 0 || e.target.closest(".win-btn")) return;
+    if (e.button !== 0 || e.target.closest(".win-btn")) return;
     e.preventDefault();
+    pinWindow(win);
     dragId = e.pointerId;
     offsetX = e.clientX - win.offsetLeft;
     offsetY = e.clientY - win.offsetTop;
@@ -3009,7 +3019,8 @@ const MIN_SIZES = {
 };
 
 document.querySelectorAll(".window").forEach(win => {
-  const [minW, minH] = MIN_SIZES[win.id] || [240, 180];
+  const [baseW, minH] = MIN_SIZES[win.id] || [240, 180];
+  const minW = window.innerWidth <= 700 ? Math.min(baseW, 260) : baseW;
   // windows that start with a fixed height (notepads) use the sized layout right away
   if (win.style.height) win.classList.add("sized");
 
@@ -3021,11 +3032,12 @@ document.querySelectorAll(".window").forEach(win => {
     let start = null;
 
     handle.addEventListener("pointerdown", (e) => {
-      if (window.innerWidth <= 700 || e.button !== 0) return;
+      if (e.button !== 0) return;
       e.preventDefault();
       e.stopPropagation();
       focusWindow(win);
       startMenu.hidden = true;
+      pinWindow(win);
       start = {
         id: e.pointerId, x: e.clientX, y: e.clientY,
         l: win.offsetLeft, t: win.offsetTop, w: win.offsetWidth, h: win.offsetHeight
