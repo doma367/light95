@@ -714,7 +714,7 @@ function openWindow(id, silent = false) {
 
 function closeWindow(id) {
   const win = document.getElementById(id);
-  if (!win || !win.classList.contains("open")) return;
+  if (!win || !win.classList.contains("open") || win.classList.contains("closing")) return;
   if (id === "win-player") {
     stopPlayer();
   }
@@ -1618,7 +1618,7 @@ function stopPlayer() {
   lastWfSample = 0;
   seekBar.value = 0;
   timeCurrent.textContent = "0:00";
-  btnPlay.textContent = "▶ PLAY";
+  btnPlay.textContent = "▶\uFE0E PLAY";
   playerState.textContent = "stopped";
   if (vizRaf) {
     cancelAnimationFrame(vizRaf);
@@ -1669,7 +1669,7 @@ audio.addEventListener("play", () => {
 });
 
 audio.addEventListener("pause", () => {
-  btnPlay.textContent = "▶ PLAY";
+  btnPlay.textContent = "▶\uFE0E PLAY";
   if (!audio.ended && audio.currentTime > 0) {
     playerState.textContent = "paused";
     if (winMeter.classList.contains("open")) {
@@ -1685,7 +1685,7 @@ audio.addEventListener("pause", () => {
 });
 
 audio.addEventListener("ended", () => {
-  btnPlay.textContent = "▶ PLAY";
+  btnPlay.textContent = "▶\uFE0E PLAY";
   playerState.textContent = "ended";
   if (vizRaf) {
     cancelAnimationFrame(vizRaf);
@@ -1701,25 +1701,33 @@ audio.addEventListener("ended", () => {
   }
 });
 
+function startPlayback() {
+  // lets iPhones play Web Audio even with the silent switch on
+  if (navigator.audioSession) navigator.audioSession.type = "playback";
+  audio.play().catch(err => {
+    playerState.textContent = `can't play: ${err.name}`;
+  });
+}
+
 btnPlay.addEventListener("click", () => {
   initAudioReactive();
   if (embeddedAudioBuf && !pcmMono) ensureEmbeddedDecoded();
-  if (playerAudioCtx && playerAudioCtx.state === "suspended") {
+  if (playerAudioCtx && playerAudioCtx.state !== "running") {
     playerAudioCtx.resume().catch(() => {});
   }
-  if (audio.paused) audio.play().catch(() => {});
+  if (audio.paused) startPlayback();
   else audio.pause();
 });
 
 btnRestart.addEventListener("click", () => {
   initAudioReactive();
   if (embeddedAudioBuf && !pcmMono) ensureEmbeddedDecoded();
-  if (playerAudioCtx && playerAudioCtx.state === "suspended") {
+  if (playerAudioCtx && playerAudioCtx.state !== "running") {
     playerAudioCtx.resume().catch(() => {});
   }
   lastWfSample = 0;
   audio.currentTime = 0;
-  audio.play().catch(() => {});
+  startPlayback();
 });
 
 seekBar.addEventListener("pointerdown", () => { isSeeking = true; });
