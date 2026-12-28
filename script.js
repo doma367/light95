@@ -1,38 +1,3 @@
-// ===== temporary phone debugger: only runs on light95.xyz/?debug =====
-(() => {
-  if (!location.search.includes("debug")) return;
-  const lines = [];
-  let box;
-  const log = (msg) => {
-    lines.push(msg);
-    if (lines.length > 14) lines.shift();
-    if (!box) {
-      box = document.createElement("pre");
-      box.style.cssText = "position:fixed;left:0;right:0;bottom:40px;z-index:99999;margin:0;padding:4px;max-height:45%;overflow:hidden;background:rgba(0,0,0,.85);color:#7f7;font:10px/1.3 monospace;white-space:pre-wrap;pointer-events:none";
-      (document.body || document.documentElement).appendChild(box);
-    }
-    box.textContent = lines.join("\n");
-  };
-  const name = (el) => !el || !el.tagName ? String(el) :
-    el.tagName.toLowerCase() + (el.id ? "#" + el.id : "") + (typeof el.className === "string" && el.className ? "." + el.className.split(" ").join(".") : "");
-
-  window.addEventListener("error", (e) => log(e.message ? `ERROR ${e.message} @${e.lineno}` : `LOAD FAIL ${name(e.target)}`), true);
-  window.addEventListener("unhandledrejection", (e) => log("REJECTED " + e.reason));
-  log(`screen ${innerWidth}x${innerHeight} ${navigator.userAgent}`);
-
-  ["pointerdown", "pointercancel", "touchend", "click"].forEach(type => {
-    window.addEventListener(type, (e) => {
-      log(`${type} ${name(e.target)}`);
-      if (type !== "click") return;
-      setTimeout(() => {
-        const open = [...document.querySelectorAll(".window.open")].map(w => w.id.slice(4)).join(",");
-        const a = document.getElementById("audio");
-        log(`  open:[${open}] paused:${a.paused} ready:${a.readyState} t:${a.currentTime.toFixed(1)} err:${a.error ? a.error.code : "-"}`);
-      }, 400);
-    }, true);
-  });
-})();
-
 // =========================================
 // 1. PHOTOS (43 photos)
 // Put your files in assets/photos/
@@ -796,7 +761,10 @@ document.querySelectorAll("[data-close]").forEach(el => {
 });
 
 document.querySelectorAll(".window").forEach(win => {
-  win.addEventListener("pointerdown", () => focusWindow(win));
+  // only touch the page when focus actually changes (iOS Safari can drop the tap otherwise)
+  win.addEventListener("pointerdown", () => {
+    if (!win.classList.contains("active")) focusWindow(win);
+  });
   const bar = win.querySelector(".title-bar");
   let dragId = null, offsetX = 0, offsetY = 0;
 
@@ -3406,5 +3374,28 @@ function containRect(el, nw, nh) {
   taskTabs.addEventListener("wheel", (e) => {
     taskTabs.scrollLeft += e.deltaY + e.deltaX;
     e.preventDefault();
+  }, { passive: false });
+})();
+
+// =========================================
+// iOS tap fix: press window buttons on touchend instead of waiting
+// for Safari to send a click (it sometimes never does)
+// =========================================
+(() => {
+  let startX = 0, startY = 0, moved = false;
+  document.addEventListener("touchstart", (e) => {
+    startX = e.touches[0].clientX;
+    startY = e.touches[0].clientY;
+    moved = e.touches.length > 1;
+  }, { passive: true });
+  document.addEventListener("touchmove", (e) => {
+    const t = e.touches[0];
+    if (Math.hypot(t.clientX - startX, t.clientY - startY) > 10) moved = true;
+  }, { passive: true });
+  document.addEventListener("touchend", (e) => {
+    const btn = e.target.closest && e.target.closest(".window button");
+    if (!btn || moved || !e.cancelable) return;
+    e.preventDefault(); // stops a second, native click
+    btn.click();
   }, { passive: false });
 })();
